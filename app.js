@@ -133,6 +133,7 @@
       this.digits = [0];
       this.stripCount = 1;
       this.currentDigit = 0;
+      this.showingOverride = false;
       this.rafId = null;
     }
 
@@ -141,6 +142,14 @@
 
       const isFixed = this.digits.length === 1;
       this.colEl.classList.toggle("fixed-zero", isFixed && this.digits[0] === 0);
+
+      if (this.showingOverride) {
+        if (!this.digits.includes(0)) {
+          return;
+        }
+        this.showingOverride = false;
+        this.currentDigit = 0;
+      }
 
       if (!this.digits.includes(this.currentDigit)) {
         this.currentDigit = this.digits[0];
@@ -153,10 +162,29 @@
 
     setDigit(digit) {
       if (this.digits.includes(digit)) {
+        const needsRebuild = this.showingOverride;
+        this.showingOverride = false;
         this.currentDigit = digit;
+        if (needsRebuild) {
+          this.buildStrip();
+        }
         this.applyVisualOffset(this.digits.indexOf(digit));
+      } else if (digit === 0) {
+        this.showingOverride = true;
+        this.currentDigit = 0;
+        this.stripCount = 1;
+        this.stripEl.innerHTML = "";
+        this.stripEl.style.height = "100%";
+        const cell = document.createElement("div");
+        cell.className = "reel-digit";
+        cell.style.height = "100%";
+        cell.textContent = "0";
+        this.stripEl.appendChild(cell);
+        this.applyVisualOffset(0);
       } else {
+        this.showingOverride = false;
         this.currentDigit = this.digits[0];
+        this.buildStrip();
         this.applyVisualOffset(0);
       }
     }
@@ -200,6 +228,13 @@
       }
 
       this.colEl.classList.remove("locked");
+
+      if (this.showingOverride) {
+        this.showingOverride = false;
+        this.currentDigit = this.digits[0];
+        this.buildStrip();
+        this.applyVisualOffset(0);
+      }
 
       if (this.digits.length === 1) {
         this.currentDigit = this.digits[0];
@@ -710,15 +745,7 @@
   // Initialization
   loadState();
   syncReelsToMax();
-
-  if (state.history.length > 0) {
-    const latest = state.history[state.history.length - 1];
-    reels.hundreds.setDigit(Math.floor(latest.number / 100));
-    reels.tens.setDigit(Math.floor((latest.number % 100) / 10));
-    reels.ones.setDigit(latest.number % 10);
-  } else {
-    resetReelsToZero();
-  }
+  resetReelsToZero();
 
   setVisualState("idle");
   renderHistory();
