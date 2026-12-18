@@ -4,208 +4,166 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>랜덤 번호 추첨기</title>
-  <meta name="description" content="최대 999번까지 자릿수별 독립 회전 릴로 추첨하는 랜덤 번호 추첨기 (중복 방지 및 추첨 이력 지원)" />
+  <meta name="description" content="최대 999번까지 자릿수별 슬롯 릴로 추첨하는 삼일고등학교 랜덤 번호 추첨기" />
   <link
     rel="icon"
-    type="image/svg+xml"
-    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231e293b'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='monospace' font-weight='700' font-size='28' fill='%23f59e0b'%3E777%3C/text%3E%3C/svg%3E"
+    type="image/png"
+    href="./assets/samil-logo.png"
   />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;800;900&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body>
-  <div class="app-shell">
-    <header class="top-bar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <span>#</span>
-        </div>
-        <div>
-          <h1>랜덤 번호 추첨기</h1>
-          <p class="subtitle">1번부터 최대 999번까지 자릿수별 회전 추첨</p>
+<body data-state="idle">
+  <!-- 메인 화면 -->
+  <main class="stage-shell" id="mainStage">
+    <h1 class="stage-title">랜덤 번호 추첨기</h1>
+
+    <section class="reels-row" role="group" aria-label="추첨 번호 자릿수 릴">
+      <div class="reel-column" id="reelColHundreds">
+        <div class="reel-viewport" aria-label="백의 자리">
+          <div class="reel-strip" id="stripHundreds"></div>
         </div>
       </div>
 
-      <div class="header-status">
-        <div class="status-pill" id="remainingBadge" aria-live="polite">
-          남은 번호 <strong id="remainingCount">254</strong> / <span id="totalCount">254</span>
+      <div class="reel-column" id="reelColTens">
+        <div class="reel-viewport" aria-label="십의 자리">
+          <div class="reel-strip" id="stripTens"></div>
         </div>
-        <button
-          type="button"
-          id="soundToggleBtn"
-          class="icon-btn"
-          aria-pressed="true"
-          title="효과음 켜기/끄기"
-        >
-          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <path class="sound-wave" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-            <path class="sound-wave" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-          </svg>
-          <span class="sound-label">효과음</span>
-        </button>
       </div>
-    </header>
 
-    <main class="workspace-grid">
-      <!-- 왼쪽/중앙: 추첨기 본체 -->
-      <section class="machine-panel card" aria-label="추첨기">
-        <div class="machine-stage" id="machineStage">
-          <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
-
-          <div class="stage-header">
-            <span class="range-indicator" id="rangeIndicator">추첨 범위: 1 ~ 254</span>
-            <span class="draw-state-badge" id="drawStateBadge">대기 중</span>
-          </div>
-
-          <div class="reels-frame" role="group" aria-label="자릿수 추첨 릴">
-            <div class="reel-column" id="reelColHundreds">
-              <div class="reel-viewport" aria-label="백의 자리">
-                <div class="reel-highlight" aria-hidden="true"></div>
-                <div class="reel-strip" id="stripHundreds"></div>
-              </div>
-              <div class="reel-meta">
-                <span class="reel-title">백의 자리</span>
-                <span class="reel-allowed" id="allowedHundreds">0 ~ 2</span>
-              </div>
-            </div>
-
-            <div class="reel-column" id="reelColTens">
-              <div class="reel-viewport" aria-label="십의 자리">
-                <div class="reel-highlight" aria-hidden="true"></div>
-                <div class="reel-strip" id="stripTens"></div>
-              </div>
-              <div class="reel-meta">
-                <span class="reel-title">십의 자리</span>
-                <span class="reel-allowed" id="allowedTens">0 ~ 9</span>
-              </div>
-            </div>
-
-            <div class="reel-column" id="reelColOnes">
-              <div class="reel-viewport" aria-label="일의 자리">
-                <div class="reel-highlight" aria-hidden="true"></div>
-                <div class="reel-strip" id="stripOnes"></div>
-              </div>
-              <div class="reel-meta">
-                <span class="reel-title">일의 자리</span>
-                <span class="reel-allowed" id="allowedOnes">0 ~ 9</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="result-banner" id="resultBanner" aria-live="polite">
-            <span class="result-label">당첨 번호</span>
-            <strong class="result-value" id="resultValue">-</strong>
-          </div>
+      <div class="reel-column" id="reelColOnes">
+        <div class="reel-viewport" aria-label="일의 자리">
+          <div class="reel-strip" id="stripOnes"></div>
         </div>
+      </div>
+    </section>
 
-        <div class="controls-area">
-          <div class="max-input-group">
-            <label for="maxNumberInput" class="control-label">
-              최대 번호 <span class="label-hint">(1 ~ 999)</span>
-            </label>
-            <div class="input-row">
-              <div class="number-input-wrap">
-                <button type="button" class="step-btn" id="stepDownBtn" aria-label="최대 번호 1 감소">−</button>
-                <input
-                  type="number"
-                  id="maxNumberInput"
-                  min="1"
-                  max="999"
-                  step="1"
-                  value="254"
-                  inputmode="numeric"
-                />
-                <button type="button" class="step-btn" id="stepUpBtn" aria-label="최대 번호 1 증가">+</button>
-              </div>
-              <div class="preset-chips" role="group" aria-label="빠른 범위 선택">
-                <button type="button" class="chip-btn" data-preset="50">50</button>
-                <button type="button" class="chip-btn" data-preset="100">100</button>
-                <button type="button" class="chip-btn" data-preset="254">254</button>
-                <button type="button" class="chip-btn" data-preset="500">500</button>
-                <button type="button" class="chip-btn" data-preset="999">999</button>
-              </div>
-            </div>
-          </div>
+    <button type="button" id="drawBtn" class="draw-btn">추첨하기</button>
 
-          <div class="options-panel">
-            <div class="options-header">
-              <span class="options-title">추가 옵션</span>
-            </div>
-            <div class="options-list">
-              <label class="checkbox-card" for="preventDuplicatesCheckbox">
-                <input type="checkbox" id="preventDuplicatesCheckbox" />
-                <span class="checkbox-box" aria-hidden="true">
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3.5 8.5 6.5 11.5 12.5 4.5"></polyline>
-                  </svg>
-                </span>
-                <span class="checkbox-text">
-                  <strong>중복 방지</strong>
-                  <small>이미 추첨된 번호는 다시 추첨되지 않습니다</small>
-                </span>
-              </label>
+    <p class="sr-only" id="liveAnnouncer" role="status" aria-live="polite"></p>
+  </main>
 
-              <label class="checkbox-card" for="fastModeCheckbox">
-                <input type="checkbox" id="fastModeCheckbox" />
-                <span class="checkbox-box" aria-hidden="true">
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3.5 8.5 6.5 11.5 12.5 4.5"></polyline>
-                  </svg>
-                </span>
-                <span class="checkbox-text">
-                  <strong>빠른 추첨</strong>
-                  <small>릴 회전 시간을 단축해 빠르게 결과를 확인합니다</small>
-                </span>
-              </label>
-            </div>
-          </div>
+  <!-- 우측 상단 햄버거 메뉴 버튼 (설정 창 열림 시에도 동일 위치 유지) -->
+  <button
+    type="button"
+    id="menuToggleBtn"
+    class="hamburger-btn"
+    aria-label="설정 열기"
+    aria-expanded="false"
+    aria-controls="settingsDrawer"
+  >
+    <span></span>
+    <span></span>
+    <span></span>
+  </button>
 
-          <div class="action-row">
-            <button type="button" id="drawBtn" class="draw-btn">
-              <span class="draw-btn-text">추첨하기</span>
-              <kbd class="kbd-hint">Space</kbd>
+  <!-- 블러 배경 오버레이 -->
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+
+  <!-- 우측 설정 드로어 -->
+  <aside
+    class="settings-drawer"
+    id="settingsDrawer"
+    aria-label="설정 및 추첨 이력"
+    aria-hidden="true"
+  >
+    <div class="drawer-inner">
+      <div class="settings-form">
+        <div class="setting-row">
+          <label for="maxNumberInput" class="setting-label">최대 번호</label>
+          <div class="stepper-control">
+            <button
+              type="button"
+              class="stepper-btn"
+              id="stepDownBtn"
+              aria-label="최대 번호 1 감소"
+            >
+              <span class="minus-icon" aria-hidden="true"></span>
             </button>
-          </div>
-
-          <p class="alert-message" id="alertMessage" role="status" aria-live="polite" hidden></p>
-        </div>
-      </section>
-
-      <!-- 오른쪽: 추첨 이력 -->
-      <aside class="history-panel card" aria-label="추첨 이력">
-        <div class="history-header">
-          <div class="history-title-wrap">
-            <h2>추첨 이력</h2>
-            <span class="history-count-badge" id="historyCountBadge">0</span>
-          </div>
-          <div class="history-actions">
-            <button type="button" id="copyHistoryBtn" class="secondary-btn" disabled title="추첨 이력 복사">
-              복사
-            </button>
-            <button type="button" id="clearHistoryBtn" class="secondary-btn danger" disabled title="이력 전체 삭제">
-              초기화
+            <input
+              type="number"
+              id="maxNumberInput"
+              min="1"
+              max="999"
+              step="1"
+              value="254"
+              inputmode="numeric"
+              aria-label="최대 번호 입력 (1 ~ 999)"
+            />
+            <button
+              type="button"
+              class="stepper-btn"
+              id="stepUpBtn"
+              aria-label="최대 번호 1 증가"
+            >
+              <span class="plus-icon" aria-hidden="true"></span>
             </button>
           </div>
         </div>
 
-        <div class="history-body">
-          <div class="history-empty" id="historyEmpty">
-            <div class="empty-icon" aria-hidden="true">🎲</div>
-            <p>아직 추첨된 번호가 없습니다.</p>
-            <span>추첨하기 버튼을 눌러 시작해 보세요.</span>
-          </div>
+        <div class="setting-row">
+          <label for="preventDuplicatesCheckbox" class="setting-label">중복 방지</label>
+          <label class="toggle-check" for="preventDuplicatesCheckbox">
+            <input type="checkbox" id="preventDuplicatesCheckbox" />
+            <span class="toggle-check-box" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </span>
+          </label>
+        </div>
 
+        <div class="setting-row">
+          <label for="soundCheckbox" class="setting-label">효과음</label>
+          <label class="toggle-check" for="soundCheckbox">
+            <input type="checkbox" id="soundCheckbox" checked />
+            <span class="toggle-check-box" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div class="history-section">
+        <div class="history-section-header">
+          <h2 class="setting-label">추첨 이력</h2>
+          <div class="history-meta-actions">
+            <span class="remaining-meta" id="remainingMeta"></span>
+            <button type="button" id="copyHistoryBtn" class="mini-btn" hidden>복사</button>
+            <button type="button" id="clearHistoryBtn" class="mini-btn danger" hidden>초기화</button>
+          </div>
+        </div>
+
+        <div class="history-box" id="historyBox" aria-label="추첨된 번호 목록">
           <ol class="history-list" id="historyList" reversed></ol>
         </div>
-      </aside>
-    </main>
-  </div>
+        <p class="drawer-notice" id="drawerNotice" hidden></p>
+      </div>
+
+      <div class="drawer-footer">
+        <a
+          class="school-link"
+          href="https://samilgo.gwe.hs.kr"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <img
+            src="./assets/samil-logo.png"
+            alt="삼일고등학교 로고"
+            class="school-logo"
+          />
+          <span class="school-name">삼일고등학교</span>
+        </a>
+      </div>
+    </div>
+  </aside>
 
   <script src="./app.js"></script>
 </body>

@@ -6,45 +6,38 @@
   const MAX_LIMIT = 999;
 
   // DOM Elements
+  const menuToggleBtn = document.getElementById("menuToggleBtn");
+  const drawerBackdrop = document.getElementById("drawerBackdrop");
+  const settingsDrawer = document.getElementById("settingsDrawer");
+
   const maxNumberInput = document.getElementById("maxNumberInput");
   const stepDownBtn = document.getElementById("stepDownBtn");
   const stepUpBtn = document.getElementById("stepUpBtn");
-  const presetBtns = Array.from(document.querySelectorAll(".chip-btn"));
   const preventDuplicatesCheckbox = document.getElementById("preventDuplicatesCheckbox");
-  const fastModeCheckbox = document.getElementById("fastModeCheckbox");
+  const soundCheckbox = document.getElementById("soundCheckbox");
   const drawBtn = document.getElementById("drawBtn");
-  const drawBtnText = drawBtn.querySelector(".draw-btn-text");
-  const soundToggleBtn = document.getElementById("soundToggleBtn");
+  const liveAnnouncer = document.getElementById("liveAnnouncer");
 
-  const rangeIndicator = document.getElementById("rangeIndicator");
-  const drawStateBadge = document.getElementById("drawStateBadge");
-  const remainingBadge = document.getElementById("remainingBadge");
-  const remainingCountEl = document.getElementById("remainingCount");
-  const totalCountEl = document.getElementById("totalCount");
-  const resultBanner = document.getElementById("resultBanner");
-  const resultValueEl = document.getElementById("resultValue");
-  const alertMessageEl = document.getElementById("alertMessage");
-
-  const historyCountBadge = document.getElementById("historyCountBadge");
-  const historyEmptyEl = document.getElementById("historyEmpty");
+  const remainingMetaEl = document.getElementById("remainingMeta");
   const historyListEl = document.getElementById("historyList");
   const copyHistoryBtn = document.getElementById("copyHistoryBtn");
   const clearHistoryBtn = document.getElementById("clearHistoryBtn");
-
-  const confettiCanvas = document.getElementById("confettiCanvas");
-  const machineStage = document.getElementById("machineStage");
+  const drawerNoticeEl = document.getElementById("drawerNotice");
 
   // State
   const state = {
     maxNumber: 254,
     preventDuplicates: false,
-    fastMode: false,
     soundEnabled: true,
     isSpinning: false,
+    visualState: "idle", // "idle" | "spinning" | "done"
+    drawerOpen: false,
     history: [], // { number: number, time: string } oldest -> newest
   };
 
-  // Web Audio Synthesizer
+  let backdropTimer = null;
+
+  // Web Audio Synthesizer (기존 효과음 유지)
   class SoundEngine {
     constructor() {
       this.ctx = null;
@@ -132,21 +125,19 @@
 
   const sound = new SoundEngine();
 
-  // Reel Controller
+  // Reel Controller (기존 슬롯 머신 모션 유지)
   class Reel {
-    constructor(colEl, stripEl, allowedEl) {
+    constructor(colEl, stripEl) {
       this.colEl = colEl;
       this.stripEl = stripEl;
-      this.allowedEl = allowedEl;
       this.digits = [0];
       this.stripCount = 1;
       this.currentDigit = 0;
       this.rafId = null;
     }
 
-    setPool(digits, labelText) {
+    setPool(digits) {
       this.digits = digits.length > 0 ? digits : [0];
-      this.allowedEl.textContent = labelText;
 
       const isFixed = this.digits.length === 1;
       this.colEl.classList.toggle("fixed-zero", isFixed && this.digits[0] === 0);
@@ -158,6 +149,16 @@
       this.buildStrip();
       const idx = this.digits.indexOf(this.currentDigit);
       this.applyVisualOffset(idx);
+    }
+
+    setDigit(digit) {
+      if (this.digits.includes(digit)) {
+        this.currentDigit = digit;
+        this.applyVisualOffset(this.digits.indexOf(digit));
+      } else {
+        this.currentDigit = this.digits[0];
+        this.applyVisualOffset(0);
+      }
     }
 
     buildStrip() {
@@ -230,7 +231,7 @@
         const tick = (now) => {
           const elapsed = now - startTime;
           const t = Math.min(1, elapsed / durationMs);
-          // Quintic ease-out for smooth mechanical deceleration
+          // Smooth mechanical ease-out deceleration
           const eased = 1 - Math.pow(1 - t, 4.5);
           const pos = startIdx + totalSteps * eased;
 
@@ -263,18 +264,15 @@
   const reels = {
     hundreds: new Reel(
       document.getElementById("reelColHundreds"),
-      document.getElementById("stripHundreds"),
-      document.getElementById("allowedHundreds")
+      document.getElementById("stripHundreds")
     ),
     tens: new Reel(
       document.getElementById("reelColTens"),
-      document.getElementById("stripTens"),
-      document.getElementById("allowedTens")
+      document.getElementById("stripTens")
     ),
     ones: new Reel(
       document.getElementById("reelColOnes"),
-      document.getElementById("stripOnes"),
-      document.getElementById("allowedOnes")
+      document.getElementById("stripOnes")
     ),
   };
 
@@ -290,40 +288,26 @@
   function getDigitPools(maxNum) {
     const hundredsMax = Math.floor(maxNum / 100);
     const hundreds = makeRange(0, hundredsMax);
-    const hundredsLabel = hundredsMax === 0 ? "0 고정" : `0 ~ ${hundredsMax}`;
 
     let tens;
-    let tensLabel;
     if (maxNum >= 100) {
       tens = makeRange(0, 9);
-      tensLabel = "0 ~ 9";
     } else if (maxNum >= 10) {
-      const tMax = Math.floor(maxNum / 10);
-      tens = makeRange(0, tMax);
-      tensLabel = `0 ~ ${tMax}`;
+      tens = makeRange(0, Math.floor(maxNum / 10));
     } else {
       tens = [0];
-      tensLabel = "0 고정";
     }
 
     let ones;
-    let onesLabel;
     if (maxNum >= 10) {
       ones = makeRange(0, 9);
-      onesLabel = "0 ~ 9";
     } else if (maxNum === 1) {
       ones = [1];
-      onesLabel = "1 고정";
     } else {
       ones = makeRange(1, maxNum);
-      onesLabel = `1 ~ ${maxNum}`;
     }
 
-    return {
-      hundreds: { digits: hundreds, label: hundredsLabel },
-      tens: { digits: tens, label: tensLabel },
-      ones: { digits: ones, label: onesLabel },
-    };
+    return { hundreds, tens, ones };
   }
 
   function clampMaxNumber(value) {
@@ -378,66 +362,43 @@
     return String(num).padStart(3, "0");
   }
 
-  // Confetti burst
-  function launchConfetti() {
-    const ctx = confettiCanvas.getContext("2d");
-    if (!ctx) return;
+  function setVisualState(nextState) {
+    state.visualState = nextState;
+    document.body.dataset.state = nextState;
+  }
 
-    const rect = machineStage.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    confettiCanvas.width = rect.width * dpr;
-    confettiCanvas.height = rect.height * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // Drawer Open / Close
+  function setDrawerOpen(open) {
+    state.drawerOpen = open;
+    if (backdropTimer !== null) {
+      clearTimeout(backdropTimer);
+      backdropTimer = null;
+    }
 
-    const colors = ["#fbbf24", "#34d399", "#60a5fa", "#f472b6", "#a78bfa", "#ffffff"];
-    const particles = Array.from({ length: 46 }, () => {
-      const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.4;
-      const speed = 4 + Math.random() * 6.5;
-      return {
-        x: rect.width / 2 + (Math.random() - 0.5) * 180,
-        y: rect.height * 0.58,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 2,
-        size: 5 + Math.random() * 5,
-        rotation: Math.random() * Math.PI * 2,
-        vr: (Math.random() - 0.5) * 0.25,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        alpha: 1,
-      };
-    });
+    menuToggleBtn.setAttribute("aria-expanded", String(open));
+    menuToggleBtn.setAttribute("aria-label", open ? "설정 닫기" : "설정 열기");
+    settingsDrawer.setAttribute("aria-hidden", String(!open));
 
-    const animate = () => {
-      ctx.clearRect(0, 0, rect.width, rect.height);
-      let alive = false;
-
-      for (const p of particles) {
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.22;
-        p.vx *= 0.99;
-        p.rotation += p.vr;
-        p.alpha -= 0.015;
-
-        if (p.alpha > 0 && p.y < rect.height + 20) {
-          alive = true;
-          ctx.save();
-          ctx.globalAlpha = Math.max(0, p.alpha);
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.rotation);
-          ctx.fillStyle = p.color;
-          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
-          ctx.restore();
+    if (open) {
+      drawerBackdrop.hidden = false;
+      document.body.classList.add("drawer-open");
+      settingsDrawer.classList.add("open");
+      requestAnimationFrame(() => {
+        if (state.drawerOpen) {
+          drawerBackdrop.classList.add("visible");
         }
-      }
-
-      if (alive) {
-        requestAnimationFrame(animate);
-      } else {
-        ctx.clearRect(0, 0, rect.width, rect.height);
-      }
-    };
-
-    requestAnimationFrame(animate);
+      });
+    } else {
+      document.body.classList.remove("drawer-open");
+      settingsDrawer.classList.remove("open");
+      drawerBackdrop.classList.remove("visible");
+      backdropTimer = setTimeout(() => {
+        if (!state.drawerOpen) {
+          drawerBackdrop.hidden = true;
+        }
+        backdropTimer = null;
+      }, 260);
+    }
   }
 
   // Persistence
@@ -446,7 +407,6 @@
       const payload = {
         maxNumber: state.maxNumber,
         preventDuplicates: state.preventDuplicates,
-        fastMode: state.fastMode,
         soundEnabled: state.soundEnabled,
         history: state.history,
       };
@@ -466,9 +426,6 @@
       }
       if (typeof parsed.preventDuplicates === "boolean") {
         state.preventDuplicates = parsed.preventDuplicates;
-      }
-      if (typeof parsed.fastMode === "boolean") {
-        state.fastMode = parsed.fastMode;
       }
       if (typeof parsed.soundEnabled === "boolean") {
         state.soundEnabled = parsed.soundEnabled;
@@ -491,37 +448,29 @@
   }
 
   // UI Sync
-  function showAlert(message) {
-    if (!message) {
-      alertMessageEl.hidden = true;
-      alertMessageEl.textContent = "";
-      return;
-    }
-    alertMessageEl.hidden = false;
-    alertMessageEl.textContent = message;
-  }
-
   function syncReelsToMax() {
     const pools = getDigitPools(state.maxNumber);
-    reels.hundreds.setPool(pools.hundreds.digits, pools.hundreds.label);
-    reels.tens.setPool(pools.tens.digits, pools.tens.label);
-    reels.ones.setPool(pools.ones.digits, pools.ones.label);
+    reels.hundreds.setPool(pools.hundreds);
+    reels.tens.setPool(pools.tens);
+    reels.ones.setPool(pools.ones);
+  }
+
+  function resetReelsToZero() {
+    reels.hundreds.setDigit(0);
+    reels.tens.setDigit(0);
+    reels.ones.setDigit(0);
+    Object.values(reels).forEach((r) => r.resetVisualState());
   }
 
   function renderHistory() {
     const count = state.history.length;
-    historyCountBadge.textContent = String(count);
+    copyHistoryBtn.hidden = count === 0;
+    clearHistoryBtn.hidden = count === 0;
     copyHistoryBtn.disabled = count === 0;
     clearHistoryBtn.disabled = count === 0 || state.isSpinning;
 
-    if (count === 0) {
-      historyEmptyEl.hidden = false;
-      historyListEl.innerHTML = "";
-      return;
-    }
-
-    historyEmptyEl.hidden = true;
     historyListEl.innerHTML = "";
+    if (count === 0) return;
 
     // Display newest at top while preserving draw order number
     for (let i = count - 1; i >= 0; i -= 1) {
@@ -559,48 +508,40 @@
   function syncUI() {
     maxNumberInput.value = String(state.maxNumber);
     preventDuplicatesCheckbox.checked = state.preventDuplicates;
-    fastModeCheckbox.checked = state.fastMode;
-    soundToggleBtn.setAttribute("aria-pressed", String(state.soundEnabled));
-    rangeIndicator.textContent = `추첨 범위: 1 ~ ${state.maxNumber}`;
-    totalCountEl.textContent = String(state.maxNumber);
-
-    presetBtns.forEach((btn) => {
-      const val = Number.parseInt(btn.dataset.preset, 10);
-      btn.classList.toggle("active", val === state.maxNumber);
-      btn.disabled = state.isSpinning;
-    });
+    soundCheckbox.checked = state.soundEnabled;
 
     maxNumberInput.disabled = state.isSpinning;
     stepDownBtn.disabled = state.isSpinning || state.maxNumber <= MIN_NUMBER;
     stepUpBtn.disabled = state.isSpinning || state.maxNumber >= MAX_LIMIT;
     preventDuplicatesCheckbox.disabled = state.isSpinning;
-    fastModeCheckbox.disabled = state.isSpinning;
+    clearHistoryBtn.disabled = state.history.length === 0 || state.isSpinning;
 
     const available = getAvailableNumbers();
-    remainingCountEl.textContent = String(available.length);
-    remainingBadge.classList.toggle("exhausted", available.length === 0);
+    remainingMetaEl.textContent = state.preventDuplicates
+      ? `남은 번호 ${available.length} / ${state.maxNumber}`
+      : "";
 
     if (state.isSpinning) {
       drawBtn.disabled = true;
-      drawBtnText.textContent = "추첨 중...";
-      showAlert("");
+      drawBtn.textContent = "추첨 중";
+      drawerNoticeEl.hidden = true;
+      drawerNoticeEl.textContent = "";
     } else if (available.length === 0) {
       drawBtn.disabled = true;
-      drawBtnText.textContent = "추첨 완료";
-      showAlert("선택한 범위 내 모든 번호가 추첨되었습니다. 이력을 초기화하거나 최대 번호를 늘려 주세요.");
+      drawBtn.textContent = "모두 추첨됨";
+      drawerNoticeEl.hidden = false;
+      drawerNoticeEl.textContent = "선택한 범위 내 모든 번호가 추첨되었습니다. 초기화하거나 최대 번호를 늘려 주세요.";
     } else {
       drawBtn.disabled = false;
-      drawBtnText.textContent = "추첨하기";
-      showAlert("");
+      drawBtn.textContent = state.visualState === "done" ? "추첨 완료!" : "추첨하기";
+      drawerNoticeEl.hidden = true;
+      drawerNoticeEl.textContent = "";
     }
-
-    clearHistoryBtn.disabled = state.history.length === 0 || state.isSpinning;
   }
 
   function setMaxNumber(nextMax) {
     if (state.isSpinning) return;
-    const clamped = clampMaxNumber(nextMax);
-    state.maxNumber = clamped;
+    state.maxNumber = clampMaxNumber(nextMax);
     syncReelsToMax();
     syncUI();
     saveState();
@@ -608,9 +549,8 @@
 
   // Main Draw Action
   async function handleDraw() {
-    if (state.isSpinning) return;
+    if (state.isSpinning || state.drawerOpen) return;
 
-    // Ensure any pending typed input is applied
     const typedMax = clampMaxNumber(maxNumberInput.value);
     if (typedMax !== state.maxNumber) {
       state.maxNumber = typedMax;
@@ -631,30 +571,25 @@
     const o = chosen % 10;
 
     state.isSpinning = true;
-    resultBanner.classList.remove("celebrate");
-    resultValueEl.textContent = "추첨 중...";
-    drawStateBadge.textContent = "회전 중";
-    drawStateBadge.className = "draw-state-badge spinning";
-
+    setVisualState("spinning");
+    liveAnnouncer.textContent = "추첨 중";
     Object.values(reels).forEach((r) => r.resetVisualState());
     syncUI();
 
-    const speedFactor = state.fastMode ? 0.48 : 1;
-
     await Promise.all([
       reels.hundreds.spinTo(h, {
-        durationMs: Math.round(1250 * speedFactor),
-        minSteps: state.fastMode ? 8 : 14,
+        durationMs: 1250,
+        minSteps: 14,
         lockSoundIndex: 0,
       }),
       reels.tens.spinTo(t, {
-        durationMs: Math.round(1800 * speedFactor),
-        minSteps: state.fastMode ? 16 : 28,
+        durationMs: 1800,
+        minSteps: 28,
         lockSoundIndex: 1,
       }),
       reels.ones.spinTo(o, {
-        durationMs: Math.round(2350 * speedFactor),
-        minSteps: state.fastMode ? 24 : 40,
+        durationMs: 2350,
+        minSteps: 40,
         lockSoundIndex: 2,
       }),
     ]);
@@ -666,18 +601,23 @@
     saveState();
 
     state.isSpinning = false;
-    drawStateBadge.textContent = "추첨 완료";
-    drawStateBadge.className = "draw-state-badge done";
-    resultBanner.classList.add("celebrate");
-    resultValueEl.textContent = `${chosen}번 (${pad3(chosen)})`;
+    setVisualState("done");
+    liveAnnouncer.textContent = `추첨 완료! 당첨 번호 ${chosen}번`;
 
     sound.playWin();
-    launchConfetti();
     renderHistory();
     syncUI();
   }
 
   // Event Listeners
+  menuToggleBtn.addEventListener("click", () => {
+    setDrawerOpen(!state.drawerOpen);
+  });
+
+  drawerBackdrop.addEventListener("click", () => {
+    setDrawerOpen(false);
+  });
+
   drawBtn.addEventListener("click", handleDraw);
 
   maxNumberInput.addEventListener("input", () => {
@@ -712,27 +652,14 @@
     setMaxNumber(state.maxNumber + 1);
   });
 
-  presetBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const val = Number.parseInt(btn.dataset.preset, 10);
-      setMaxNumber(val);
-    });
-  });
-
   preventDuplicatesCheckbox.addEventListener("change", () => {
     state.preventDuplicates = preventDuplicatesCheckbox.checked;
     syncUI();
     saveState();
   });
 
-  fastModeCheckbox.addEventListener("change", () => {
-    state.fastMode = fastModeCheckbox.checked;
-    saveState();
-  });
-
-  soundToggleBtn.addEventListener("click", () => {
-    state.soundEnabled = !state.soundEnabled;
-    syncUI();
+  soundCheckbox.addEventListener("change", () => {
+    state.soundEnabled = soundCheckbox.checked;
     saveState();
   });
 
@@ -744,10 +671,9 @@
 
     try {
       await navigator.clipboard.writeText(text);
-      const originalText = copyHistoryBtn.textContent;
       copyHistoryBtn.textContent = "복사됨!";
       setTimeout(() => {
-        copyHistoryBtn.textContent = originalText;
+        copyHistoryBtn.textContent = "복사";
       }, 1400);
     } catch {
       window.prompt("아래 추첨 이력을 복사해 주세요:", text);
@@ -759,11 +685,9 @@
     if (!window.confirm("추첨 이력을 모두 초기화할까요?")) return;
 
     state.history = [];
-    resultBanner.classList.remove("celebrate");
-    resultValueEl.textContent = "-";
-    drawStateBadge.textContent = "대기 중";
-    drawStateBadge.className = "draw-state-badge";
-    Object.values(reels).forEach((r) => r.resetVisualState());
+    setVisualState("idle");
+    resetReelsToZero();
+    liveAnnouncer.textContent = "추첨 이력이 초기화되었습니다.";
 
     saveState();
     renderHistory();
@@ -771,9 +695,14 @@
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.code !== "Space") return;
+    if (event.key === "Escape" && state.drawerOpen) {
+      setDrawerOpen(false);
+      return;
+    }
+
+    if (event.code !== "Space" || state.drawerOpen) return;
     const tag = document.activeElement?.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "BUTTON") return;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "BUTTON" || tag === "A") return;
     event.preventDefault();
     handleDraw();
   });
@@ -784,25 +713,14 @@
 
   if (state.history.length > 0) {
     const latest = state.history[state.history.length - 1];
-    const h = Math.floor(latest.number / 100);
-    const t = Math.floor((latest.number % 100) / 10);
-    const o = latest.number % 10;
-
-    if (reels.hundreds.digits.includes(h)) {
-      reels.hundreds.currentDigit = h;
-      reels.hundreds.applyVisualOffset(reels.hundreds.digits.indexOf(h));
-    }
-    if (reels.tens.digits.includes(t)) {
-      reels.tens.currentDigit = t;
-      reels.tens.applyVisualOffset(reels.tens.digits.indexOf(t));
-    }
-    if (reels.ones.digits.includes(o)) {
-      reels.ones.currentDigit = o;
-      reels.ones.applyVisualOffset(reels.ones.digits.indexOf(o));
-    }
-    resultValueEl.textContent = `${latest.number}번 (${pad3(latest.number)})`;
+    reels.hundreds.setDigit(Math.floor(latest.number / 100));
+    reels.tens.setDigit(Math.floor((latest.number % 100) / 10));
+    reels.ones.setDigit(latest.number % 10);
+  } else {
+    resetReelsToZero();
   }
 
+  setVisualState("idle");
   renderHistory();
   syncUI();
 })();
