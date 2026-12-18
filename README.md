@@ -14,9 +14,11 @@
   - **효과음 토글**: Web Audio API 기반 클릭/당첨 효과음 지원
 - **우측 추첨 이력 패널**: 추첨 회차, 번호, 시각 기록 및 복사·초기화 지원 (`localStorage` 자동 저장)
 
-## GitHub Pages 배포 방법
+## GitHub Actions 기반 GitHub Pages 배포 방법
 
-1. 이 저장소를 GitHub에 푸시합니다.
-2. GitHub 저장소의 **Settings → Pages**로 이동합니다.
-3. **Build and deployment**의 **Source**를 `Deploy from a branch`로 선택합니다.
-4. 브랜치(`main` 또는 `master`)와 폴더(`/(root)`)를 선택한 뒤 **Save**를 누릅니다.
+이 저장소에는 [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) 워크플로우가 포함되어 있어 `main` 브랜치에 푸시할 때마다 자동으로 검증(`node --check app.js`) 후 GitHub Pages에 배포됩니다.
+
+1. GitHub 저장소의 **Settings → Pages**로 이동합니다.
+2. **Build and deployment**의 **Source**를 **GitHub Actions**로 선택합니다.
+3. `main` 브랜치에 푸시하거나 **Actions → Deploy to GitHub Pages → Run workflow**를 실행하면 배포가 진행됩니다.
+4. 배포 완료 후 `https://galaxy1920.github.io/dollimpan/` 에서 바로 사용할 수 있습니다.
