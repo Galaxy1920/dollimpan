@@ -147,10 +147,6 @@ body.drawer-open .stage-shell {
   border-color: var(--accent-done);
 }
 
-.reel-column.fixed-zero .reel-digit {
-  opacity: 0.42;
-}
-
 .reel-strip {
   position: absolute;
   top: 0;

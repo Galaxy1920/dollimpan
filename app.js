@@ -4,6 +4,7 @@
   const STORAGE_KEY = "dollimpan_lottery_v1";
   const MIN_NUMBER = 1;
   const MAX_LIMIT = 999;
+  const ALL_DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
   // DOM Elements
   const menuToggleBtn = document.getElementById("menuToggleBtn");
@@ -125,73 +126,27 @@
 
   const sound = new SoundEngine();
 
-  // Reel Controller (기존 슬롯 머신 모션 유지)
+  // Reel Controller (모든 자릿수 0~9 회전, 기존 슬롯 머신 모션 유지)
   class Reel {
     constructor(colEl, stripEl) {
       this.colEl = colEl;
       this.stripEl = stripEl;
-      this.digits = [0];
-      this.stripCount = 1;
+      this.digits = ALL_DIGITS;
+      this.stripCount = ALL_DIGITS.length * 2;
       this.currentDigit = 0;
-      this.showingOverride = false;
       this.rafId = null;
-    }
-
-    setPool(digits) {
-      this.digits = digits.length > 0 ? digits : [0];
-
-      const isFixed = this.digits.length === 1;
-      this.colEl.classList.toggle("fixed-zero", isFixed && this.digits[0] === 0);
-
-      if (this.showingOverride) {
-        if (!this.digits.includes(0)) {
-          return;
-        }
-        this.showingOverride = false;
-        this.currentDigit = 0;
-      }
-
-      if (!this.digits.includes(this.currentDigit)) {
-        this.currentDigit = this.digits[0];
-      }
-
       this.buildStrip();
-      const idx = this.digits.indexOf(this.currentDigit);
-      this.applyVisualOffset(idx);
+      this.applyVisualOffset(0);
     }
 
     setDigit(digit) {
-      if (this.digits.includes(digit)) {
-        const needsRebuild = this.showingOverride;
-        this.showingOverride = false;
-        this.currentDigit = digit;
-        if (needsRebuild) {
-          this.buildStrip();
-        }
-        this.applyVisualOffset(this.digits.indexOf(digit));
-      } else if (digit === 0) {
-        this.showingOverride = true;
-        this.currentDigit = 0;
-        this.stripCount = 1;
-        this.stripEl.innerHTML = "";
-        this.stripEl.style.height = "100%";
-        const cell = document.createElement("div");
-        cell.className = "reel-digit";
-        cell.style.height = "100%";
-        cell.textContent = "0";
-        this.stripEl.appendChild(cell);
-        this.applyVisualOffset(0);
-      } else {
-        this.showingOverride = false;
-        this.currentDigit = this.digits[0];
-        this.buildStrip();
-        this.applyVisualOffset(0);
-      }
+      const clamped = Math.max(0, Math.min(9, digit));
+      this.currentDigit = clamped;
+      this.applyVisualOffset(clamped);
     }
 
     buildStrip() {
-      const isSingle = this.digits.length === 1;
-      const items = isSingle ? [...this.digits] : [...this.digits, ...this.digits];
+      const items = [...this.digits, ...this.digits];
       this.stripCount = items.length;
 
       this.stripEl.innerHTML = "";
@@ -208,10 +163,6 @@
     }
 
     applyVisualOffset(cellPos) {
-      if (this.stripCount <= 1) {
-        this.stripEl.style.transform = "translate3d(0, 0, 0)";
-        return;
-      }
       const wrapped = ((cellPos % this.digits.length) + this.digits.length) % this.digits.length;
       const pct = (wrapped / this.stripCount) * 100;
       this.stripEl.style.transform = `translate3d(0, -${pct}%, 0)`;
@@ -229,30 +180,9 @@
 
       this.colEl.classList.remove("locked");
 
-      if (this.showingOverride) {
-        this.showingOverride = false;
-        this.currentDigit = this.digits[0];
-        this.buildStrip();
-        this.applyVisualOffset(0);
-      }
-
-      if (this.digits.length === 1) {
-        this.currentDigit = this.digits[0];
-        this.applyVisualOffset(0);
-        return new Promise((resolve) => {
-          setTimeout(() => {
-            if (this.digits[0] !== 0) {
-              this.colEl.classList.add("locked");
-              sound.playLock(lockSoundIndex);
-            }
-            resolve();
-          }, Math.min(280, durationMs));
-        });
-      }
-
       const len = this.digits.length;
-      const startIdx = Math.max(0, this.digits.indexOf(this.currentDigit));
-      const targetIdx = Math.max(0, this.digits.indexOf(targetDigit));
+      const startIdx = this.currentDigit;
+      const targetIdx = Math.max(0, Math.min(9, targetDigit));
       const offset = (targetIdx - startIdx + len) % len;
       const extraCycles = Math.ceil(Math.max(0, minSteps - offset) / len);
       const totalSteps = offset + extraCycles * len;
@@ -312,39 +242,6 @@
   };
 
   // Helper Functions
-  function makeRange(start, end) {
-    const arr = [];
-    for (let i = start; i <= end; i += 1) {
-      arr.push(i);
-    }
-    return arr;
-  }
-
-  function getDigitPools(maxNum) {
-    const hundredsMax = Math.floor(maxNum / 100);
-    const hundreds = makeRange(0, hundredsMax);
-
-    let tens;
-    if (maxNum >= 100) {
-      tens = makeRange(0, 9);
-    } else if (maxNum >= 10) {
-      tens = makeRange(0, Math.floor(maxNum / 10));
-    } else {
-      tens = [0];
-    }
-
-    let ones;
-    if (maxNum >= 10) {
-      ones = makeRange(0, 9);
-    } else if (maxNum === 1) {
-      ones = [1];
-    } else {
-      ones = makeRange(1, maxNum);
-    }
-
-    return { hundreds, tens, ones };
-  }
-
   function clampMaxNumber(value) {
     const num = Number.parseInt(value, 10);
     if (Number.isNaN(num)) return state.maxNumber;
@@ -483,13 +380,6 @@
   }
 
   // UI Sync
-  function syncReelsToMax() {
-    const pools = getDigitPools(state.maxNumber);
-    reels.hundreds.setPool(pools.hundreds);
-    reels.tens.setPool(pools.tens);
-    reels.ones.setPool(pools.ones);
-  }
-
   function resetReelsToZero() {
     reels.hundreds.setDigit(0);
     reels.tens.setDigit(0);
@@ -577,7 +467,6 @@
   function setMaxNumber(nextMax) {
     if (state.isSpinning) return;
     state.maxNumber = clampMaxNumber(nextMax);
-    syncReelsToMax();
     syncUI();
     saveState();
   }
@@ -589,7 +478,6 @@
     const typedMax = clampMaxNumber(maxNumberInput.value);
     if (typedMax !== state.maxNumber) {
       state.maxNumber = typedMax;
-      syncReelsToMax();
     }
 
     const candidates = getAvailableNumbers();
@@ -614,7 +502,7 @@
     await Promise.all([
       reels.hundreds.spinTo(h, {
         durationMs: 1250,
-        minSteps: 14,
+        minSteps: 20,
         lockSoundIndex: 0,
       }),
       reels.tens.spinTo(t, {
@@ -661,7 +549,6 @@
     const parsed = Number.parseInt(raw, 10);
     if (!Number.isNaN(parsed) && parsed >= MIN_NUMBER && parsed <= MAX_LIMIT) {
       state.maxNumber = parsed;
-      syncReelsToMax();
       syncUI();
       saveState();
     }
@@ -744,7 +631,6 @@
 
   // Initialization
   loadState();
-  syncReelsToMax();
   resetReelsToZero();
 
   setVisualState("idle");
